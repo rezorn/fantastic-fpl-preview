@@ -2,7 +2,8 @@ import {bestXI,projections} from './projection.mjs';
 
 const positions=['','Goalkeepers','Defenders','Midfielders','Forwards'];
 const limits=[0,2,5,5,3];
-const budget=1000;
+const minimumBudget=1000;
+const maximumBudget=1200;
 const money=value=>'£'+(value/10).toFixed(1)+'m';
 const pts=value=>value.toFixed(1);
 let feedRequest;
@@ -90,8 +91,11 @@ function draftSquad(root,feed,esc){
   const pool=projections({...feed,upcoming:horizon}).filter(p=>p.status!=='u');
   const byId=new Map(pool.map(player=>[player.id,player]));
   const storageKey='fantastic-fpl-draft:'+feed.season;
-  let squad=[];
+  const budgetKey=storageKey+':budget';
+  let squad=[], budget=minimumBudget;
   try{
+    const savedBudget=Number(localStorage.getItem(budgetKey));
+    if(Number.isInteger(savedBudget)&&savedBudget>=minimumBudget&&savedBudget<=maximumBudget)budget=savedBudget;
     const saved=JSON.parse(localStorage.getItem(storageKey)??'[]');
     if(Array.isArray(saved))squad=[...new Set(saved)].map(id=>byId.get(id)).filter(Boolean);
   }catch{}
@@ -130,8 +134,10 @@ function draftSquad(root,feed,esc){
     const xi=squad.length===15&&horizon.length?bestXI(squad,0):null;
     const heading=draftView==='projection'?'Projected Points':xi?'Projected starting XI':'Squad pitch';
     const nextPoints=xi?.points??squad.reduce((total,player)=>total+(player.rounds[0]?.points??0),0);
+    const remaining=budget-spent();
+    const budgetStatus=remaining<0?money(-remaining)+' over budget':money(remaining)+' remaining';
     const summary=`<div class="panel-title draft-forecast"><div><h2>${heading}</h2>
-      <p class="detail">${squad.length}/15 picked · ${money(budget-spent())} remaining</p></div>
+      <p class="detail">${squad.length}/15 picked · ${budgetStatus}</p></div>
       ${horizon.length?`<div class="draft-forecast-score" aria-live="polite">
         <span>GW${horizon[0]} · ${xi?'Starting XI':'Picked players'}</span>
         <strong>${pts(nextPoints)} <small>pts</small></strong></div>`:''}</div>`;
@@ -164,6 +170,9 @@ function draftSquad(root,feed,esc){
   root.innerHTML=`<div class="transfer-grid"><div class="draft-squad"><div class="draft-view-switch" role="group" aria-label="Squad view">
     <button type="button" data-draft-view="pitch" aria-pressed="true">Pitch</button>
     <button type="button" data-draft-view="projection" aria-pressed="false">Projected Points</button></div>
+    <form class="draft-budget"><label>Squad budget (£m)
+      <input type="number" name="budget" min="${minimumBudget/10}" max="${maximumBudget/10}" step="0.1" value="${(budget/10).toFixed(1)}">
+      </label><button type="submit">Apply budget</button><small>£100m–£120m</small></form>
     <section class="panel draft-pitch"></section></div>
     <section class="panel lab-settings"><h2>Find players</h2>
     <div class="toolbar draft-filters"><label>Player name<input type="search" name="search" placeholder="Search players"></label>
@@ -179,6 +188,20 @@ function draftSquad(root,feed,esc){
     if(name==='position')position=Number(value);
     if(name==='club')club=Number(value);
     if(name==='sort')sort=value;
+    renderPlayers();
+  });
+  root.addEventListener('submit',event=>{
+    if(!event.target.matches('.draft-budget'))return;
+    event.preventDefault();
+    const field=event.target.elements.budget;
+    const requested=field.valueAsNumber;
+    if(Number.isFinite(requested)){
+      budget=Math.max(minimumBudget,Math.min(maximumBudget,Math.round(requested*10)));
+      try{localStorage.setItem(budgetKey,String(budget));}
+      catch{message='This browser could not save the budget.';}
+    }
+    field.value=(budget/10).toFixed(1);
+    renderSquad();
     renderPlayers();
   });
   root.addEventListener('click',event=>{

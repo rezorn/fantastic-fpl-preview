@@ -199,7 +199,7 @@ function render(){
   if(data.provisional)messages.push(`GW${data.provisional} scores and current standings are provisional. Wins are awarded after FPL finalizes the gameweek.`);
   const page={home,league:()=>heading('League Table',`${esc(data.name)} · Latest scores are net of transfer hits. Movement is measured against the previous completed gameweek.`)+`<div class="sections"><div class="toolbar">${share('League leader',leaders(leagueRows()),'#league','pts')}</div>${leagueTable()}</div>`,scores:()=>scorePage(p),winners:winnerPage,stats:()=>statPage(p),profiles:()=>profiles(p),compare:()=>comparePage(p),
     fixtures:()=>heading('Fixture Ticker','Compare upcoming opponents and FPL fixture difficulty across Premier League clubs.')+plannerPlaceholder('fixtures'),
-    draft:()=>heading('Squad Draft','Build a 15-player FPL squad with a £100m budget and preview your projected lineup.')+plannerPlaceholder('draft')};;
+    draft:()=>heading('Squad Draft','Build a 15-player FPL squad with a budget up to £120m and preview your projected lineup.')+plannerPlaceholder('draft')};;
   const date=data.updated?new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Indian/Maldives'}).format(new Date(data.updated))+' MVT':'—';
   root.innerHTML=messages.map(m=>`<p class="notice">${m}</p>`).join('')+page[view]()+`<p class="intro detail">${data.demo?'Sample data · Snapshot':'League snapshot'} ${esc(date)}</p>`;
   const planner=root.querySelector('#planner');
