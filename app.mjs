@@ -4,7 +4,7 @@ import {bench,net,rank,totals,finalWeeks,scores,wins,winners,historic} from './s
 const root=document.querySelector('main');
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=value=>value==null?'—':Number(value).toLocaleString('en-GB');
-const routes={home:'Overview',league:'League Table',winners:'GW Winners',stats:'Stat Room',profiles:'Managers'};
+const routes={home:'Overview',league:'League Table',scores:'GW Scores',winners:'GW Winners',stats:'Stat Room',profiles:'Managers'};
 const stats={
   bench:['Bench Regret','Final FPL bench points after auto-subs. Bench Boost counts as zero points left behind.','pts left'],
   captain:['Captain Returns','Points contributed by the effective captain, including vice-captain takeovers and Triple Captain.','pts'],
@@ -58,34 +58,43 @@ function leagueTable(limit){
   const listed=rows.slice(0,limit??rows.length).map(r=>({...r,detail:`<span class="mobile-detail detail">Gap ${gap(r)} · Move ${shift(r)}</span>`}));
   return table(listed,[[gw?'GW'+gw:'GW',r=>num(net(r.team.weeks[gw]))],['Total',r=>num(r.value),'value'],['Gap',gap,'mobile-hide'],['Move',shift,'mobile-hide']]);
 }
-function feature(title,icon,color,rows,unit,link,cta){
-  return `<a class="feature" style="--accent:${color}" href="${link}"><div class="feature-top">${title}<span class="symbol" aria-hidden="true">${icon}</span></div><div class="number"><strong class="score">${num(rows[0]?.value)}</strong><span class="unit">${unit}</span></div><div class="names">${rows.length?rows.map(({team})=>`<strong class="name">${esc(team.name)}</strong><p>${esc(team.manager)}</p>`).join(''):'<p>Awaiting confirmed data</p>'}</div><span class="more">${cta}</span></a>`;
+function feature(title,icon,color,rows,unit,link,cta,fallback='Awaiting confirmed data'){
+  return `<a class="feature" style="--accent:${color}" href="${link}"><div class="feature-top">${title}<span class="symbol" aria-hidden="true">${icon}</span></div><div class="number"><strong class="score">${num(rows[0]?.value)}</strong><span class="unit">${unit}</span></div><div class="names">${rows.length?rows.map(({team})=>`<strong class="name">${esc(team.name)}</strong><p>${esc(team.manager)}</p>`).join(''):`<p>${fallback}</p>`}</div><span class="more">${cta}</span></a>`;
 }
 function home(){
   const topWins=leaders(wins(data)).filter(r=>r.value>0);
+  const standings=leagueRows();
+  const podium=[1,2,3].map(place=>standings.filter(row=>row.rank===place));
   return `<section class="hero"><svg class="pitch" viewBox="0 0 440 290" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="16" y="19" width="408" height="252" rx="8"/><path d="M220 19v252M16 83h70v124H16m408-124h-70v124h70M16 111h28v68H16m408-68h-28v68h28"/><circle cx="220" cy="145" r="45"/><circle cx="220" cy="145" r="3"/><path d="M86 114a43 43 0 0 1 0 62m268-62a43 43 0 0 0 0 62"/></svg>
   <span class="kicker">Mini-league dashboard</span><h1>Fantastic <em>FPL</em></h1><p>The league table, weekly winners and numbers worth sharing.</p><div class="context"><span class="pill">${last()?'GW'+last()+' complete':'Season underway'}</span><span class="pill">${data.teams.length} managers</span></div></section>
   <div class="section-head"><h2>League at a glance</h2></div>
-  <div class="cards">${feature('League leader','⚑','#77efdc',leaders(leagueRows()),'pts','#league','Full league table')}
-  ${feature(last()?'GW'+last()+' winner':'Latest GW winner','✦','#d5b6ff',winners(data,last()),'net pts',url('winners',last()?{gw:last()}:{}),'Gameweek scores')}
+  <div class="cards podium-cards">${feature('Top of the Table','★','#ffdc87',podium[0],'pts','#league',podium[0].length>1?'Shared 1st · Full table':'1st place · Full table','Rank unavailable')}
+  ${feature('The Challenger','◆','#dce7fa',podium[1],'pts','#league',podium[1].length>1?'Shared 2nd · Full table':'2nd place · Full table','No standalone rank')}
+  ${feature('Podium Hunter','✦','#ffb987',podium[2],'pts','#league',podium[2].length>1?'Shared 3rd · Full table':'3rd place · Full table','No standalone rank')}</div>
+  <div class="cards weekly-cards">${feature(last()?'GW'+last()+' winner':'Latest GW winner','✦','#d5b6ff',winners(data,last()),'net pts',url('scores',last()?{gw:last()}:{}),'Gameweek scores')}
   ${feature('Most GW wins','★','#ffa6db',topWins,'wins','#winners','Season wins leaderboard')}</div>
   <div class="sections home-lower"><section><div class="section-head"><h2>League Table</h2><a class="small-link" href="#league">View all teams</a></div>${leagueTable(5)}</section>
   <section class="side-stats"><div class="section-head"><h2>Stat Room</h2></div>${statLinks()}</section></div>`;
 }
-function winnerPage(p){
+function scorePage(p){
   const list=weeks(), gw=list.includes(Number(p.get('gw')))?Number(p.get('gw')):last();
+  return heading('GW Scores','See how every team scored in a completed gameweek. Net points include transfer deductions.')+`<div class="sections">
+  <section id="gameweek-scores"><div class="section-head"><h2>${gw?'GW'+gw+' scores':'Gameweek scores'}</h2></div>
+  ${gw?`<form class="toolbar" data-filter="scores">${select('gw','Completed gameweek',gwOptions([...list].reverse()),gw)}${share('GW'+gw+' winner',winners(data,gw),url('scores',{gw}),'net pts')}</form>
+  ${table(scores(data,gw),[['Hits',r=>num(r.team.weeks[gw]?.hit)],['Net pts',r=>num(r.value),'value']])}`:noRows()}</section>
+  </div>`;
+}
+function winnerPage(){
+  const list=weeks();
   const winning=wins(data);
   const pending=list.filter(w=>!winners(data,w).length);
-  return heading('Gameweek Winners','Wins use finalized gameweek points after transfer hits. Every tied leader earns one shared win.')+`<div class="sections ${p.has('gw')?'selected-week':''}">
+  return heading('Gameweek Winners','Wins use finalized gameweek points after transfer hits. Every tied leader earns one shared win.')+`<div class="sections">
   <section><div class="section-head"><h2>Season wins</h2></div><div class="toolbar">${share('Most gameweek wins',leaders(winning).filter(r=>r.value>0),'#winners','wins')}</div>
   ${pending.length?`<p class="intro">Awaiting complete scores for ${pending.map(w=>'GW'+w).join(', ')}.</p>`:''}
   ${list.length?table(winning,[['Wins',r=>num(r.value),'value'],['Shared',r=>num(r.shared)]]):noRows()}</section>
-  <section id="gameweek-scores"><div class="section-head"><h2>${gw?'GW'+gw+' scores':'Gameweek scores'}</h2></div>
-  ${gw?`<form class="toolbar" data-filter="winners">${select('gw','Completed gameweek',gwOptions([...list].reverse()),gw)}${share('GW'+gw+' winner',winners(data,gw),url('winners',{gw}),'net pts')}</form>
-  ${table(scores(data,gw),[['Hits',r=>num(r.team.weeks[gw]?.hit)],['Net pts',r=>num(r.value),'value']])}`:noRows()}</section>
   <section><div class="section-head"><h2>Winners by gameweek</h2></div><div class="panel">${list.length?[...list].reverse().map(w=>{
     const group=winners(data,w);
-    return `<div class="panel-title"><a class="small-link" href="${url('winners',{gw:w})}">GW${w}</a> · ${group.length?`${group.map(r=>`<a class="team-link" href="${pLink(r.team)}">${esc(r.team.name)}</a> <span class="muted">(${esc(r.team.manager)})</span>`).join(', ')} · ${num(group[0].value)} pts${group.length>1?' · Shared win':''}`:'Scores incomplete'}</div>`;
+    return `<div class="panel-title"><a class="small-link" href="${url('scores',{gw:w})}">GW${w}</a> · ${group.length?`${group.map(r=>`<a class="team-link" href="${pLink(r.team)}">${esc(r.team.name)}</a> <span class="muted">(${esc(r.team.manager)})</span>`).join(', ')} · ${num(group[0].value)} pts${group.length>1?' · Shared win':''}`:'Scores incomplete'}</div>`;
   }).join(''):noRows()}</div></section></div>`;
 }
 function statLinks(){
@@ -157,10 +166,14 @@ function profiles(p){
   ${metric(esc(first.name)+' wins',comparison.first)}${metric('Draws',comparison.draw)}${metric(esc(second.name)+' wins',comparison.second)}</div>
   <div class="panel">${weeks().map(w=>`<div class="panel-title">GW${w} · ${num(net(first.weeks[w]))} – ${num(net(second.weeks[w]))}</div>`).join('')||noRows()}</div>`:'<p class="intro">Select two different teams.</p>'}`:'<p class="intro">Two teams are needed to compare.</p>'}</section></div>`;
 }
-function render(){
+function currentRoute(){
   const [fragment,query]=location.hash.slice(1).split('?');
-  const view=Object.hasOwn(routes,fragment)?fragment:'home';
-  const p=new URLSearchParams(query);
+  const params=new URLSearchParams(query);
+  const view=fragment==='winners'&&params.has('gw')?'scores':fragment;
+  return {view:Object.hasOwn(routes,view)?view:'home',params};
+}
+function render(){
+  const {view,params:p}=currentRoute();
   document.querySelector('#nav').innerHTML=Object.entries(routes).map(([key,label])=>`<a href="#${key}" ${view===key?'aria-current="page"':''}>${label}</a>`).join('');
   document.querySelector('#status').innerHTML=data?`<span class="flag">${data.demo?'Demo league':data.stale?'Cached data':'FPL data'}</span>`:'';
   if(!data){root.innerHTML=heading('League unavailable',esc(error));return;}
@@ -168,7 +181,7 @@ function render(){
   if(data.stale)messages.push('Showing the last successful update. The latest refresh failed or is overdue.');
   if(data.partial)messages.push('Some manager history or captain results are still loading. Missing values are shown as —.');
   if(data.provisional)messages.push(`GW${data.provisional} scores and current standings are provisional. Wins are awarded after FPL finalizes the gameweek.`);
-  const page={home,league:()=>heading('League Table',`${esc(data.name)} · Latest scores are net of transfer hits. Movement is measured against the previous completed gameweek.`)+`<div class="sections"><div class="toolbar">${share('League leader',leaders(leagueRows()),'#league','pts')}</div>${leagueTable()}</div>`,winners:()=>winnerPage(p),stats:()=>statPage(p),profiles:()=>profiles(p)};
+  const page={home,league:()=>heading('League Table',`${esc(data.name)} · Latest scores are net of transfer hits. Movement is measured against the previous completed gameweek.`)+`<div class="sections"><div class="toolbar">${share('League leader',leaders(leagueRows()),'#league','pts')}</div>${leagueTable()}</div>`,scores:()=>scorePage(p),winners:winnerPage,stats:()=>statPage(p),profiles:()=>profiles(p)};
   const date=data.updated?new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Indian/Maldives'}).format(new Date(data.updated))+' MVT':'—';
   root.innerHTML=messages.map(m=>`<p class="notice">${m}</p>`).join('')+page[view]()+`<p class="intro detail">${data.demo?'Sample data · Snapshot':'League snapshot'} ${esc(date)}</p>`;
 }
@@ -177,14 +190,13 @@ root.addEventListener('change',event=>{
   if(form)location.hash=url(form.dataset.filter,Object.fromEntries(new FormData(form))).slice(1);
 });
 root.addEventListener('submit',e=>e.preventDefault());
-let previousView='';
+let previousView=currentRoute().view;
 addEventListener('hashchange',()=>{
-  const view=location.hash.split('?')[0];
+  const {view}=currentRoute();
   const selector=document.activeElement?.matches('select')?document.activeElement.name:null;
   render();
   if(view!==previousView)scrollTo(0,0);
   else if(selector)root.querySelector(`select[name="${selector}"]`)?.focus({preventScroll:true});
   previousView=view;
 });
-previousView=location.hash.split('?')[0];
 render();
