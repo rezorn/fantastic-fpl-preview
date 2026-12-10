@@ -109,7 +109,7 @@ function draftSquad(root,feed,esc){
     catch{message='This browser could not save the draft.';}
   }
   const team=p=>feed.clubs[p.team]??'';
-  const playerCard=p=>`<li class="pitch-player"><strong>${esc(p.name)}</strong><small>${esc(team(p))} · ${money(p.price)}</small><button type="button" data-remove="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button></li>`;
+  const playerCard=p=>`<li class="pitch-player"><strong>${esc(p.name)}</strong><small>${esc(team(p))} · ${money(p.price)}</small>${p.rounds.length?`<span class="draft-card-points">${pts(p.rounds[0].points)} <span>pts</span></span>`:''}<button type="button" data-remove="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button></li>`;
   function projectedPoints(){
     if(!horizon.length)return '<p class="empty">No upcoming gameweeks are available for projections.</p>';
     if(!squad.length)return '<p class="empty">Add players to see their projected points.</p>';
@@ -127,14 +127,21 @@ function draftSquad(root,feed,esc){
   }
   function renderSquad(){
     const panel=root.querySelector('.draft-pitch');
+    const xi=squad.length===15&&horizon.length?bestXI(squad,0):null;
+    const heading=draftView==='projection'?'Projected Points':xi?'Projected starting XI':'Squad pitch';
+    const nextPoints=xi?.points??squad.reduce((total,player)=>total+(player.rounds[0]?.points??0),0);
+    const summary=`<div class="panel-title draft-forecast"><div><h2>${heading}</h2>
+      <p class="detail">${squad.length}/15 picked · ${money(budget-spent())} remaining</p></div>
+      ${horizon.length?`<div class="draft-forecast-score" aria-live="polite">
+        <span>GW${horizon[0]} · ${xi?'Starting XI':'Picked players'}</span>
+        <strong>${pts(nextPoints)} <small>pts</small></strong></div>`:''}</div>`;
     if(draftView==='projection'){
-      panel.innerHTML=`<div class="panel-title"><h2>Projected Points</h2><p class="detail">${squad.length}/15 picked · ${money(budget-spent())} remaining</p></div>${projectedPoints()}`;
+      panel.innerHTML=summary+projectedPoints();
       return;
     }
-    const xi=squad.length===15&&horizon.length?bestXI(squad,0):null;
     const onPitch=xi?.players??squad;
     const bench=squad.filter(p=>!onPitch.includes(p));
-    panel.innerHTML=`<div class="panel-title"><h2>${xi?'Projected starting XI':'Squad pitch'}</h2><p class="detail">${squad.length}/15 picked · ${money(budget-spent())} remaining${xi?' · GW'+horizon[0]+': '+pts(xi.points)+' projected pts':''}</p></div>
+    panel.innerHTML=`${summary}
       <div class="squad-pitch">${positions.slice(1).map((label,i)=>{
         const row=onPitch.filter(p=>p.pos===i+1);
         const count=squad.filter(p=>p.pos===i+1).length;

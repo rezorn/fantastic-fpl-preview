@@ -73,3 +73,9 @@ section>.toolbar{margin-block:10px}
 .draft-projection td .draft-xi,.draft-projection tfoot{font-weight:750;color:var(--mint)}
 .draft-projection caption{text-align:left;padding:8px 12px}
 @media(max-width:659px){.draft-projection{font-size:12px}}
+.draft-forecast{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.draft-forecast-score{display:grid;gap:3px;min-width:112px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);text-align:right}
+.draft-forecast-score>span{font-size:11px;color:var(--muted)}
+.draft-forecast-score strong{font-size:26px;line-height:1;color:var(--mint);font-variant-numeric:tabular-nums}
+.draft-forecast-score small,.draft-card-points span{font-size:10px}
+.draft-card-points{display:block;width:fit-content;max-width:100%;margin:5px auto 0;padding:3px 5px;border-radius:5px;background:var(--mint);color:#21132e;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
