@@ -1,10 +1,11 @@
 import demo from './demo.mjs';
+import {mountPlanner} from './planner.mjs';
 import {bench,net,rank,totals,finalWeeks,scores,wins,winners,historic} from './stats.mjs';
 
 const root=document.querySelector('main');
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=value=>value==null?'—':Number(value).toLocaleString('en-GB');
-const routes={home:'Overview',league:'League Table',scores:'GW Scores',winners:'GW Winners',stats:'Stat Room',profiles:'Managers'};
+const routes={home:'Overview',league:'League Table',scores:'GW Scores',winners:'GW Winners',stats:'Stat Room',profiles:'Managers',compare:'Head-to-Head',fixtures:'Fixture Ticker',draft:'Squad Draft'};
 const stats={
   bench:['Bench Regret','Final FPL bench points after auto-subs. Bench Boost counts as zero points left behind.','pts left'],
   captain:['Captain Returns','Points contributed by the effective captain, including vice-captain takeovers and Triple Captain.','pts'],
@@ -150,26 +151,41 @@ function chart(team){
 }
 function profiles(p){
   const team=data.teams.find(t=>String(t.id)===p.get('team'));
+  return (team?heading(esc(team.name),esc(team.manager)):heading('Manager Profiles','Pick a team to see its season record and league rank history.'))+`<div class="sections">
+  ${team?`<section class="profile-grid">${profileStats(team).map(([label,value])=>metric(label,value)).join('')}</section>
+  <section class="panel"><h2 class="panel-title">League rank history</h2>${chart(team)}</section>
+  <div class="toolbar"><a class="button" href="${url('compare',{a:team.id})}">Compare this team</a><a class="small-link" href="#profiles">All managers</a></div>`:
+  table(leagueRows(),[['Points',r=>num(r.value),'value']])}</div>`;
+}
+function comparePage(p){
+  const title=heading('Head-to-Head','Compare two teams by net points in completed gameweeks.');
+  if(data.teams.length<2)return title+`<p class="intro">Two teams are needed to compare.</p>`;
   const options=data.teams.map(t=>[t.id,t.name]);
-  const first=data.teams.find(t=>String(t.id)===p.get('a'))??team??data.teams[0];
+  const first=data.teams.find(t=>String(t.id)===(p.get('a')??p.get('team')))??data.teams[0];
   const second=data.teams.find(t=>String(t.id)===p.get('b'))??data.teams.find(t=>t!==first);
-  const comparison=first&&second&&first!==second?weeks().reduce((result,w)=>{
-    const a=net(first.weeks[w]),b=net(second.weeks[w]);
+  const form=`<form class="toolbar comparison-picker" data-filter="compare">${select('a','First team',options,first.id)}${select('b','Second team',options,second.id)}</form>`;
+  if(first===second)return title+`<div class="sections">${form}<p class="intro">Select two different teams.</p></div>`;
+  const rows=weeks().map(gw=>({gw,a:net(first.weeks[gw]),b:net(second.weeks[gw])}));
+  const comparison=rows.reduce((result,{a,b})=>{
     if(a!=null&&b!=null)result[a===b?'draw':a>b?'first':'second']++;
     return result;
-  },{first:0,second:0,draw:0}):null;
-  return (team?heading(esc(team.name),esc(team.manager)):heading('Manager Profiles','Pick a team to see its season record and league rank history.'))+`<div class="sections">
-  ${team?`<section class="profile-grid">${profileStats(team).map(([label,value])=>metric(label,value)).join('')}</section><section class="panel"><h2 class="panel-title">League rank history</h2>${chart(team)}</section><a class="small-link" href="#profiles">All managers</a>`:
-  table(leagueRows(),[['Points',r=>num(r.value),'value']])}
-  <section><div class="section-head"><h2>Head-to-Head</h2></div>${data.teams.length>1?`<form class="toolbar" data-filter="profiles">${team?`<input type="hidden" name="team" value="${team.id}">`:''}${select('a','First team',options,first.id)}${select('b','Second team',options,second.id)}</form>
-  ${comparison?`<p class="intro">Completed gameweeks with scores for both teams</p><div class="profile-grid">
-  ${metric(esc(first.name)+' wins',comparison.first)}${metric('Draws',comparison.draw)}${metric(esc(second.name)+' wins',comparison.second)}</div>
-  <div class="panel">${weeks().map(w=>`<div class="panel-title">GW${w} · ${num(net(first.weeks[w]))} – ${num(net(second.weeks[w]))}</div>`).join('')||noRows()}</div>`:'<p class="intro">Select two different teams.</p>'}`:'<p class="intro">Two teams are needed to compare.</p>'}</section></div>`;
+  },{first:0,second:0,draw:0});
+  return title+`<div class="sections">${form}
+  <section aria-label="Head-to-head record"><p class="intro">Completed gameweeks with scores for both teams</p><div class="profile-grid">
+  ${metric(esc(first.name)+' wins',comparison.first)}${metric('Draws',comparison.draw)}${metric(esc(second.name)+' wins',comparison.second)}</div></section>
+  <section class="panel"><h2 class="panel-title">Scores by gameweek</h2>
+  ${rows.length?`<table class="table comparison-table"><thead><tr><th scope="col">GW</th><th scope="col">${esc(first.name)}</th><th scope="col">${esc(second.name)}</th></tr></thead>
+  <tbody>${[...rows].reverse().map(({gw,a,b})=>`<tr><td>${gw}</td><td>${num(a)}</td><td>${num(b)}</td></tr>`).join('')}</tbody></table>`:noRows()}</section></div>`;
+}
+function plannerPlaceholder(tool){
+  return `<div class="sections" id="planner" data-tool="${tool}"><p role="status">Loading FPL data…</p></div>`;
 }
 function currentRoute(){
   const [fragment,query]=location.hash.slice(1).split('?');
   const params=new URLSearchParams(query);
-  const view=fragment==='winners'&&params.has('gw')?'scores':fragment;
+  let view=fragment;
+  if(fragment==='winners'&&params.has('gw'))view='scores';
+  if(fragment==='profiles'&&(params.has('a')||params.has('b')))view='compare';
   return {view:Object.hasOwn(routes,view)?view:'home',params};
 }
 function render(){
@@ -181,9 +197,13 @@ function render(){
   if(data.stale)messages.push('Showing the last successful update. The latest refresh failed or is overdue.');
   if(data.partial)messages.push('Some manager history or captain results are still loading. Missing values are shown as —.');
   if(data.provisional)messages.push(`GW${data.provisional} scores and current standings are provisional. Wins are awarded after FPL finalizes the gameweek.`);
-  const page={home,league:()=>heading('League Table',`${esc(data.name)} · Latest scores are net of transfer hits. Movement is measured against the previous completed gameweek.`)+`<div class="sections"><div class="toolbar">${share('League leader',leaders(leagueRows()),'#league','pts')}</div>${leagueTable()}</div>`,scores:()=>scorePage(p),winners:winnerPage,stats:()=>statPage(p),profiles:()=>profiles(p)};
+  const page={home,league:()=>heading('League Table',`${esc(data.name)} · Latest scores are net of transfer hits. Movement is measured against the previous completed gameweek.`)+`<div class="sections"><div class="toolbar">${share('League leader',leaders(leagueRows()),'#league','pts')}</div>${leagueTable()}</div>`,scores:()=>scorePage(p),winners:winnerPage,stats:()=>statPage(p),profiles:()=>profiles(p),compare:()=>comparePage(p),
+    fixtures:()=>heading('Fixture Ticker','Compare upcoming opponents and FPL fixture difficulty across Premier League clubs.')+plannerPlaceholder('fixtures'),
+    draft:()=>heading('Squad Draft','Build a 15-player FPL squad with a £100m budget and preview your projected lineup.')+plannerPlaceholder('draft')};;
   const date=data.updated?new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Indian/Maldives'}).format(new Date(data.updated))+' MVT':'—';
   root.innerHTML=messages.map(m=>`<p class="notice">${m}</p>`).join('')+page[view]()+`<p class="intro detail">${data.demo?'Sample data · Snapshot':'League snapshot'} ${esc(date)}</p>`;
+  const planner=root.querySelector('#planner');
+  if(planner)void mountPlanner(planner,planner.dataset.tool,esc);
 }
 root.addEventListener('change',event=>{
   const form=event.target.closest('[data-filter]');
